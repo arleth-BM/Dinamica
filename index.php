@@ -45,6 +45,47 @@ if (isset($_GET['ajax'])) {
             }
             break;
 
+        // ===== NUEVOS CASOS PARA BÚSQUEDA =====
+        case 'buscar_medicamentos':
+            $termino = $_GET['q'] ?? '';
+            if (strlen($termino) < 2) {
+                echo json_encode(['success' => false, 'error' => 'Ingresa al menos 2 caracteres']);
+                break;
+            }
+            $resultados = buscarMedicamentos($pdo, $termino);
+            echo json_encode(['success' => true, 'resultados' => $resultados]);
+            break;
+
+        case 'buscar_proveedores':
+            $termino = $_GET['q'] ?? '';
+            if (strlen($termino) < 2) {
+                echo json_encode(['success' => false, 'error' => 'Ingresa al menos 2 caracteres']);
+                break;
+            }
+            $resultados = buscarProveedores($pdo, $termino);
+            echo json_encode(['success' => true, 'resultados' => $resultados]);
+            break;
+
+        case 'buscar_doctores':
+            $termino = $_GET['q'] ?? '';
+            if (strlen($termino) < 2) {
+                echo json_encode(['success' => false, 'error' => 'Ingresa al menos 2 caracteres']);
+                break;
+            }
+            $resultados = buscarDoctores($pdo, $termino);
+            echo json_encode(['success' => true, 'resultados' => $resultados]);
+            break;
+
+        case 'buscar_categorias':
+            $termino = $_GET['q'] ?? '';
+            if (strlen($termino) < 2) {
+                echo json_encode(['success' => false, 'error' => 'Ingresa al menos 2 caracteres']);
+                break;
+            }
+            $resultados = buscarCategorias($pdo, $termino);
+            echo json_encode(['success' => true, 'resultados' => $resultados]);
+            break;
+
         default:
             echo json_encode(['success' => false, 'error' => 'Solicitud no válida']);
     }
@@ -53,22 +94,18 @@ if (isset($_GET['ajax'])) {
 
 // ===== FUNCIÓN AUXILIAR PARA LIMPIAR ID_PROVEEDOR =====
 function sanitizarProveedor($pdo, $valor) {
-    // Si viene vacío, '0' o null, devolvemos null
     if ($valor === '' || $valor === '0' || $valor === null) {
         return null;
     }
-    // Verificar que exista en la tabla proveedores
     $stmt = $pdo->prepare("SELECT COUNT(*) FROM proveedores WHERE id_proveedor = ?");
     $stmt->execute([$valor]);
     if ($stmt->fetchColumn() > 0) {
         return (int)$valor;
     }
-    return null; // no existe, lo dejamos null
+    return null;
 }
 
 // ===== FUNCIONES CRUD MEDICAMENTOS =====
-
-// Obtener todos los medicamentos
 function getMedicamentos($pdo) {
     $stmt = $pdo->query("
         SELECT m.*, c.nombre_categoria, d.nombre as nombre_doctor, p.empresa as nombre_proveedor 
@@ -81,39 +118,33 @@ function getMedicamentos($pdo) {
     return $stmt->fetchAll();
 }
 
-// Obtener todas las categorías
 function getCategorias($pdo) {
     $stmt = $pdo->query("SELECT * FROM categorias ORDER BY nombre_categoria");
     return $stmt->fetchAll();
 }
 
-// Obtener todos los doctores
 function getDoctores($pdo) {
     $stmt = $pdo->query("SELECT * FROM doctores ORDER BY nombre");
     return $stmt->fetchAll();
 }
 
-// Obtener un doctor por id
 function getDoctorById($pdo, $id) {
     $stmt = $pdo->prepare("SELECT * FROM doctores WHERE id_doctor = ?");
     $stmt->execute([$id]);
     return $stmt->fetch();
 }
 
-// Obtener todos los proveedores
 function getProveedores($pdo) {
     $stmt = $pdo->query("SELECT * FROM proveedores ORDER BY empresa");
     return $stmt->fetchAll();
 }
 
-// Obtener un proveedor por ID
 function getProveedorById($pdo, $id) {
     $stmt = $pdo->prepare("SELECT * FROM proveedores WHERE id_proveedor = ?");
     $stmt->execute([$id]);
     return $stmt->fetch();
 }
 
-// Obtener un medicamento por ID
 function getMedicamentoById($pdo, $id) {
     $stmt = $pdo->prepare("
         SELECT m.*, c.nombre_categoria 
@@ -125,119 +156,65 @@ function getMedicamentoById($pdo, $id) {
     return $stmt->fetch();
 }
 
-// Agregar medicamento
-function agregarMedicamento($pdo, $datos) {
-    try {
-        $stmt = $pdo->prepare("
-            INSERT INTO medicamentos 
-            (nombre, id_categoria, id_doctor, cantidad, id_proveedor, fecha_ingreso, fecha_caducidad) 
-            VALUES (?, ?, ?, ?, ?, ?, ?)
-        ");
-        $stmt->execute([
-            $datos['nombre'],
-            $datos['id_categoria'],
-            $datos['id_doctor'],
-            $datos['cantidad'],
-            $datos['id_proveedor'],
-            $datos['fecha_ingreso'],
-            $datos['fecha_caducidad']
-        ]);
-        return ['success' => true, 'id' => $pdo->lastInsertId()];
-    } catch (Exception $e) {
-        return ['success' => false, 'error' => $e->getMessage()];
-    }
+function getCategoriaById($pdo, $id) {
+    $stmt = $pdo->prepare("SELECT * FROM categorias WHERE id_categoria = ?");
+    $stmt->execute([$id]);
+    return $stmt->fetch();
 }
 
-// Actualizar medicamento
-function actualizarMedicamento($pdo, $id, $datos) {
-    try {
-        $stmt = $pdo->prepare("
-            UPDATE medicamentos 
-            SET nombre = ?, id_categoria = ?, id_doctor = ?, cantidad = ?, id_proveedor = ?, 
-                fecha_ingreso = ?, fecha_caducidad = ?
-            WHERE id_medicamento = ?
-        ");
-        $stmt->execute([
-            $datos['nombre'],
-            $datos['id_categoria'],
-            $datos['id_doctor'],
-            $datos['cantidad'],
-            $datos['id_proveedor'],
-            $datos['fecha_ingreso'],
-            $datos['fecha_caducidad'],
-            $id
-        ]);
-        return ['success' => true];
-    } catch (Exception $e) {
-        return ['success' => false, 'error' => $e->getMessage()];
-    }
+// ===== NUEVAS FUNCIONES DE BÚSQUEDA =====
+function buscarMedicamentos($pdo, $termino) {
+    $termino = '%' . $termino . '%';
+    $stmt = $pdo->prepare("
+        SELECT m.*, c.nombre_categoria, d.nombre as nombre_doctor, p.empresa as nombre_proveedor 
+        FROM medicamentos m
+        LEFT JOIN categorias c ON m.id_categoria = c.id_categoria
+        LEFT JOIN doctores d ON m.id_doctor = d.id_doctor
+        LEFT JOIN proveedores p ON m.id_proveedor = p.id_proveedor
+        WHERE m.nombre LIKE ? 
+           OR c.nombre_categoria LIKE ? 
+           OR d.nombre LIKE ? 
+           OR p.empresa LIKE ?
+        ORDER BY m.nombre
+    ");
+    $stmt->execute([$termino, $termino, $termino, $termino]);
+    return $stmt->fetchAll();
 }
 
-// Eliminar medicamento
-function eliminarMedicamento($pdo, $id) {
-    try {
-        $stmt = $pdo->prepare("SELECT id_medicamento FROM medicamentos WHERE id_medicamento = ?");
-        $stmt->execute([$id]);
-        if (!$stmt->fetch()) {
-            return ['success' => false, 'error' => 'Medicamento no encontrado'];
-        }
-        
-        $stmt = $pdo->prepare("DELETE FROM medicamentos WHERE id_medicamento = ?");
-        $stmt->execute([$id]);
-        return ['success' => true];
-    } catch (Exception $e) {
-        return ['success' => false, 'error' => $e->getMessage()];
-    }
+function buscarProveedores($pdo, $termino) {
+    $termino = '%' . $termino . '%';
+    $stmt = $pdo->prepare("
+        SELECT * FROM proveedores 
+        WHERE empresa LIKE ? OR nombreP LIKE ? OR contacto LIKE ?
+        ORDER BY empresa
+    ");
+    $stmt->execute([$termino, $termino, $termino]);
+    return $stmt->fetchAll();
 }
 
-// Función para actualizar stock (venta/compra)
-function actualizarStock($pdo, $medicamento_id, $cantidad, $tipo, $observacion = '') {
-    try {
-        $pdo->beginTransaction();
-        
-        $stmt = $pdo->prepare("SELECT cantidad FROM medicamentos WHERE id_medicamento = ? FOR UPDATE");
-        $stmt->execute([$medicamento_id]);
-        $medicamento = $stmt->fetch();
-        
-        if (!$medicamento) {
-            throw new Exception("Medicamento no encontrado");
-        }
-        
-        $stock_anterior = $medicamento['cantidad'];
-        
-        if ($tipo === 'vender') {
-            if ($stock_anterior < $cantidad) {
-                throw new Exception("Stock insuficiente. Stock actual: " . $stock_anterior);
-            }
-            $stock_nuevo = $stock_anterior - $cantidad;
-        } elseif ($tipo === 'comprar') {
-            $stock_nuevo = $stock_anterior + $cantidad;
-        } else {
-            throw new Exception("Tipo de movimiento no válido");
-        }
-        
-        $stmt = $pdo->prepare("UPDATE medicamentos SET cantidad = ? WHERE id_medicamento = ?");
-        $stmt->execute([$stock_nuevo, $medicamento_id]);
-        
-        $stmt = $pdo->prepare("
-            INSERT INTO movimientos_stock 
-            (id_medicamento, tipo_movimiento, cantidad, stock_anterior, stock_nuevo, observacion) 
-            VALUES (?, ?, ?, ?, ?, ?)
-        ");
-        $stmt->execute([$medicamento_id, $tipo, $cantidad, $stock_anterior, $stock_nuevo, $observacion]);
-        
-        $pdo->commit();
-        return ['success' => true, 'stock_nuevo' => $stock_nuevo];
-        
-    } catch (Exception $e) {
-        $pdo->rollBack();
-        return ['success' => false, 'error' => $e->getMessage()];
-    }
+function buscarDoctores($pdo, $termino) {
+    $termino = '%' . $termino . '%';
+    $stmt = $pdo->prepare("
+        SELECT * FROM doctores 
+        WHERE nombre LIKE ? OR apellidoP LIKE ? OR apellidoM LIKE ?
+        ORDER BY nombre
+    ");
+    $stmt->execute([$termino, $termino, $termino]);
+    return $stmt->fetchAll();
 }
 
-// ===== FUNCIONES CRUD PROVEEDORES =====
+function buscarCategorias($pdo, $termino) {
+    $termino = '%' . $termino . '%';
+    $stmt = $pdo->prepare("
+        SELECT * FROM categorias 
+        WHERE nombre_categoria LIKE ? OR descripcion LIKE ?
+        ORDER BY nombre_categoria
+    ");
+    $stmt->execute([$termino, $termino]);
+    return $stmt->fetchAll();
+}
 
-// Agregar proveedor
+// ===== FUNCIONES CRUD PROVEEDORES, DOCTORES, CATEGORIAS (ya existentes) =====
 function agregarProveedor($pdo, $datos) {
     try {
         $stmt = $pdo->prepare("
@@ -257,7 +234,6 @@ function agregarProveedor($pdo, $datos) {
     }
 }
 
-// Actualizar proveedor
 function actualizarProveedor($pdo, $id, $datos) {
     try {
         $stmt = $pdo->prepare("
@@ -278,17 +254,14 @@ function actualizarProveedor($pdo, $id, $datos) {
     }
 }
 
-// Eliminar proveedor
 function eliminarProveedor($pdo, $id) {
     try {
         $stmt = $pdo->prepare("SELECT COUNT(*) FROM medicamentos WHERE id_proveedor = ?");
         $stmt->execute([$id]);
         $count = $stmt->fetchColumn();
-        
         if ($count > 0) {
             return ['success' => false, 'error' => 'No se puede eliminar: el proveedor tiene ' . $count . ' medicamento(s) asociado(s)'];
         }
-        
         $stmt = $pdo->prepare("DELETE FROM proveedores WHERE id_proveedor = ?");
         $stmt->execute([$id]);
         return ['success' => true];
@@ -297,9 +270,6 @@ function eliminarProveedor($pdo, $id) {
     }
 }
 
-// ===== FUNCIONES CRUD DOCTORES =====
-
-// Agregar doctor
 function agregarDoctor($pdo, $datos) {
     try {
         $stmt = $pdo->prepare("
@@ -319,7 +289,6 @@ function agregarDoctor($pdo, $datos) {
     }
 }
 
-// Actualizar doctor
 function actualizarDoctor($pdo, $id, $datos) {
     try {
         $stmt = $pdo->prepare("
@@ -340,7 +309,6 @@ function actualizarDoctor($pdo, $id, $datos) {
     }
 }
 
-// Eliminar doctor
 function eliminarDoctor($pdo, $id) {
     try {
         $stmt = $pdo->prepare("SELECT COUNT(*) FROM medicamentos WHERE id_doctor = ?");
@@ -355,14 +323,6 @@ function eliminarDoctor($pdo, $id) {
     } catch (Exception $e) {
         return ['success' => false, 'error' => $e->getMessage()];
     }
-}
-
-// ===== FUNCIONES CRUD CATEGORIAS =====
-
-function getCategoriaById($pdo, $id) {
-    $stmt = $pdo->prepare("SELECT * FROM categorias WHERE id_categoria = ?");
-    $stmt->execute([$id]);
-    return $stmt->fetch();
 }
 
 function agregarCategoria($pdo, $datos) {
@@ -401,6 +361,42 @@ function eliminarCategoria($pdo, $id) {
     }
 }
 
+function actualizarStock($pdo, $medicamento_id, $cantidad, $tipo, $observacion = '') {
+    try {
+        $pdo->beginTransaction();
+        $stmt = $pdo->prepare("SELECT cantidad FROM medicamentos WHERE id_medicamento = ? FOR UPDATE");
+        $stmt->execute([$medicamento_id]);
+        $medicamento = $stmt->fetch();
+        if (!$medicamento) {
+            throw new Exception("Medicamento no encontrado");
+        }
+        $stock_anterior = $medicamento['cantidad'];
+        if ($tipo === 'vender') {
+            if ($stock_anterior < $cantidad) {
+                throw new Exception("Stock insuficiente. Stock actual: " . $stock_anterior);
+            }
+            $stock_nuevo = $stock_anterior - $cantidad;
+        } elseif ($tipo === 'comprar') {
+            $stock_nuevo = $stock_anterior + $cantidad;
+        } else {
+            throw new Exception("Tipo de movimiento no válido");
+        }
+        $stmt = $pdo->prepare("UPDATE medicamentos SET cantidad = ? WHERE id_medicamento = ?");
+        $stmt->execute([$stock_nuevo, $medicamento_id]);
+        $stmt = $pdo->prepare("
+            INSERT INTO movimientos_stock 
+            (id_medicamento, tipo_movimiento, cantidad, stock_anterior, stock_nuevo, observacion) 
+            VALUES (?, ?, ?, ?, ?, ?)
+        ");
+        $stmt->execute([$medicamento_id, $tipo, $cantidad, $stock_anterior, $stock_nuevo, $observacion]);
+        $pdo->commit();
+        return ['success' => true, 'stock_nuevo' => $stock_nuevo];
+    } catch (Exception $e) {
+        $pdo->rollBack();
+        return ['success' => false, 'error' => $e->getMessage()];
+    }
+}
+
 // ===== PROCESAR ACCIONES =====
 $mensaje = '';
 $tipo_mensaje = 'success';
@@ -415,9 +411,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     
     // AGREGAR MEDICAMENTO
     if ($action === 'agregar') {
-        // Limpiar y validar id_proveedor
         $id_proveedor = sanitizarProveedor($pdo, $_POST['id_proveedor'] ?? null);
-        
         $datos = [
             'nombre' => $_POST['nombre'] ?? '',
             'id_categoria' => $_POST['id_categoria'] ?? 0,
@@ -445,9 +439,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     // ACTUALIZAR MEDICAMENTO
     elseif ($action === 'actualizar') {
         $id = $_POST['id_medicamento'] ?? 0;
-        // Limpiar y validar id_proveedor
         $id_proveedor = sanitizarProveedor($pdo, $_POST['id_proveedor'] ?? null);
-        
         $datos = [
             'nombre' => $_POST['nombre'] ?? '',
             'id_categoria' => $_POST['id_categoria'] ?? 0,
@@ -1136,6 +1128,32 @@ $total_doctores = count($doctores);
             margin-left: auto;
             margin-right: auto;
         }
+        .buscador {
+            margin-bottom: 20px;
+            display: flex;
+            gap: 10px;
+            align-items: center;
+            flex-wrap: wrap;
+        }
+        .buscador-input {
+            flex: 1;
+            min-width: 200px;
+            position: relative;
+        }
+        .buscador-input input {
+            width: 100%;
+            padding: 10px 16px;
+            border: 1.5px solid var(--gris-200);
+            border-radius: 8px;
+            font-size: 14px;
+            background: white;
+            transition: var(--transicion);
+        }
+        .buscador-input input:focus {
+            outline: none;
+            border-color: var(--azul-medio);
+            box-shadow: 0 0 0 3px rgba(26, 75, 119, 0.08);
+        }
         @media (max-width: 768px) {
             .navbar { padding: 0 16px; }
             .menu-toggle { display: block; }
@@ -1163,6 +1181,8 @@ $total_doctores = count($doctores);
             .col-acciones { min-width: 160px; }
             .footer { padding: 30px 16px 16px; }
             .footer-contenedor { grid-template-columns: 1fr 1fr; gap: 24px; }
+            .buscador { flex-direction: column; align-items: stretch; }
+            .buscador-input { min-width: auto; }
         }
         @media (max-width: 480px) {
             .carrusel { height: 200px; }
@@ -1288,6 +1308,15 @@ $total_doctores = count($doctores);
                 </div>
             <?php endif; ?>
 
+            <!-- ===== BUSCADOR DE STOCK ===== -->
+            <div class="buscador">
+                <div class="buscador-input">
+                    <input type="text" id="buscadorStock" placeholder="🔍 Buscar medicamento por nombre, categoría, doctor o proveedor...">
+                </div>
+                <button class="boton boton-primario" onclick="buscarMedicamentos()"><i class="fas fa-search"></i> Buscar</button>
+                <button class="boton boton-secundario" onclick="limpiarBusquedaStock()"><i class="fas fa-times"></i> Limpiar</button>
+            </div>
+
             <div class="envoltura-tabla">
                 <table class="tabla-inventario">
                     <thead>
@@ -1410,6 +1439,15 @@ $total_doctores = count($doctores);
                 </div>
             <?php endif; ?>
 
+            <!-- ===== BUSCADOR DE PROVEEDORES ===== -->
+            <div class="buscador">
+                <div class="buscador-input">
+                    <input type="text" id="buscadorProveedores" placeholder="🔍 Buscar proveedor por empresa, contacto...">
+                </div>
+                <button class="boton boton-primario" onclick="buscarProveedores()"><i class="fas fa-search"></i> Buscar</button>
+                <button class="boton boton-secundario" onclick="limpiarBusquedaProveedores()"><i class="fas fa-times"></i> Limpiar</button>
+            </div>
+
             <div class="envoltura-tabla">
                 <table class="tabla-inventario">
                     <thead>
@@ -1480,6 +1518,15 @@ $total_doctores = count($doctores);
                 </div>
             <?php endif; ?>
 
+            <!-- ===== BUSCADOR DE DOCTORES ===== -->
+            <div class="buscador">
+                <div class="buscador-input">
+                    <input type="text" id="buscadorDoctores" placeholder="🔍 Buscar doctor por nombre o apellido...">
+                </div>
+                <button class="boton boton-primario" onclick="buscarDoctores()"><i class="fas fa-search"></i> Buscar</button>
+                <button class="boton boton-secundario" onclick="limpiarBusquedaDoctores()"><i class="fas fa-times"></i> Limpiar</button>
+            </div>
+
             <div class="envoltura-tabla">
                 <table class="tabla-inventario">
                     <thead>
@@ -1549,6 +1596,15 @@ $total_doctores = count($doctores);
                     <?php echo htmlspecialchars($mensaje); ?>
                 </div>
             <?php endif; ?>
+
+            <!-- ===== BUSCADOR DE CATEGORÍAS ===== -->
+            <div class="buscador">
+                <div class="buscador-input">
+                    <input type="text" id="buscadorCategorias" placeholder="🔍 Buscar categoría por nombre o descripción...">
+                </div>
+                <button class="boton boton-primario" onclick="buscarCategorias()"><i class="fas fa-search"></i> Buscar</button>
+                <button class="boton boton-secundario" onclick="limpiarBusquedaCategorias()"><i class="fas fa-times"></i> Limpiar</button>
+            </div>
 
             <div class="envoltura-tabla">
                 <table class="tabla-inventario">
@@ -2100,6 +2156,253 @@ $total_doctores = count($doctores);
                 form.submit();
             }
         }
+
+        // ===== FUNCIONES DE BÚSQUEDA =====
+        function buscarMedicamentos() {
+            var input = document.getElementById('buscadorStock');
+            var termino = input.value.trim();
+            if (termino.length < 2) {
+                alert('Ingresa al menos 2 caracteres para buscar.');
+                return;
+            }
+            fetch('?ajax=buscar_medicamentos&q=' + encodeURIComponent(termino))
+                .then(response => response.json())
+                .then(data => {
+                    if (data.success) {
+                        actualizarTablaStock(data.resultados);
+                    } else {
+                        alert('Error: ' + data.error);
+                    }
+                })
+                .catch(error => alert('Error de red: ' + error));
+        }
+
+        function actualizarTablaStock(medicamentos) {
+            var tbody = document.querySelector('.tabla-inventario tbody');
+            if (!tbody) return;
+            if (medicamentos.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="8" style="text-align:center;padding:50px 20px;color:var(--gris-500);">
+                    <div style="font-size:48px;margin-bottom:12px;">🔍</div>
+                    <div style="font-size:18px;font-weight:600;color:var(--gris-700);">No se encontraron resultados</div>
+                    <div style="font-size:14px;margin-top:4px;">Prueba con otros términos</div>
+                </td></tr>`;
+                return;
+            }
+            var html = '';
+            medicamentos.forEach((med, index) => {
+                var es_bajo = med.cantidad <= 5;
+                var vence_pronto = med.fecha_caducidad && new Date(med.fecha_caducidad) < new Date(Date.now() + 30*24*60*60*1000) && new Date(med.fecha_caducidad) > new Date();
+                var nombre_doctor = med.nombre_doctor || 'N/A';
+                var nombre_proveedor = med.nombre_proveedor || 'Sin proveedor';
+                html += `<tr>
+                    <td class="col-id">${index + 1}</td>
+                    <td class="col-nombre">${esc(med.nombre)} ${vence_pronto ? '<span style="display:inline-block;background:#fef5e7;color:#6b4c1a;padding:1px 8px;border-radius:10px;font-size:10px;font-weight:600;margin-left:4px;">Vence pronto</span>' : ''}</td>
+                    <td><span style="display:inline-flex;background:#e3edfb;color:#1a4b77;padding:3px 12px;border-radius:12px;font-size:12px;font-weight:500;">📂 ${esc(med.nombre_categoria || 'Sin categoría')}</span></td>
+                    <td>${med.id_doctor ? `<span style="display:inline-flex;background:#e8f5ed;color:#2d8f5c;padding:3px 12px;border-radius:12px;font-size:12px;font-weight:500;">👨‍⚕️ ${esc(nombre_doctor)}</span>` : '<span style="color:var(--gris-400);font-size:12px;">Sin doctor</span>'}</td>
+                    <td class="col-stock"><span class="stock-badge ${es_bajo ? 'stock-bajo' : 'stock-normal'}">${med.cantidad}</span></td>
+                    <td>${med.id_proveedor ? `<span style="display:inline-flex;background:#e8f5ed;color:#2d8f5c;padding:3px 12px;border-radius:12px;font-size:12px;font-weight:500;">🏢 ${esc(nombre_proveedor)}</span>` : '<span style="color:var(--gris-400);font-size:12px;">Sin proveedor</span>'}</td>
+                    <td style="font-size:12px;line-height:1.5;">
+                        <div style="color:var(--gris-600);">📅 ${formatDate(med.fecha_ingreso)}</div>
+                        ${med.fecha_caducidad ? `<div style="color:${vence_pronto ? 'var(--rojo-alerta)' : 'var(--gris-500)'};font-weight:${vence_pronto ? '600' : '400'};">${formatDate(med.fecha_caducidad)}</div>` : ''}
+                    </td>
+                    <td class="col-acciones">
+                        <div class="grupo-botones">
+                            <button class="btn-accion btn-vender" onclick="abrirVenta(${med.id_medicamento}, '${esc(med.nombre)}', ${med.cantidad})"><i class="fas fa-cart-plus"></i> Vender</button>
+                            <button class="btn-accion btn-comprar" onclick="abrirCompra(${med.id_medicamento}, '${esc(med.nombre)}', ${med.cantidad})"><i class="fas fa-shopping-cart"></i> Comprar</button>
+                            <button class="btn-accion btn-editar" onclick="abrirEditar(${med.id_medicamento})"><i class="fas fa-edit"></i></button>
+                            <button class="btn-accion btn-eliminar" onclick="eliminarMedicamento(${med.id_medicamento}, '${esc(med.nombre)}')"><i class="fas fa-trash"></i></button>
+                        </div>
+                    </td>
+                </tr>`;
+            });
+            tbody.innerHTML = html;
+        }
+
+        function limpiarBusquedaStock() {
+            document.getElementById('buscadorStock').value = '';
+            location.reload();
+        }
+
+        // ===== BÚSQUEDA DE PROVEEDORES =====
+        function buscarProveedores() {
+            var termino = document.getElementById('buscadorProveedores').value.trim();
+            if (termino.length < 2) { alert('Ingresa al menos 2 caracteres.'); return; }
+            fetch('?ajax=buscar_proveedores&q=' + encodeURIComponent(termino))
+                .then(response => response.json())
+                .then(data => {
+                    if (data.success) actualizarTablaProveedores(data.resultados);
+                    else alert('Error: ' + data.error);
+                })
+                .catch(error => alert('Error de red: ' + error));
+        }
+
+        function actualizarTablaProveedores(proveedores) {
+            var tbody = document.querySelector('.tabla-inventario tbody');
+            if (!tbody) return;
+            if (proveedores.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="6" style="text-align:center;padding:50px 20px;color:var(--gris-500);">
+                    <div style="font-size:48px;margin-bottom:12px;">🔍</div>
+                    <div style="font-size:18px;font-weight:600;color:var(--gris-700);">No se encontraron proveedores</div>
+                </td></tr>`;
+                return;
+            }
+            var html = '';
+            proveedores.forEach((prov, index) => {
+                html += `<tr>
+                    <td class="col-id">${index + 1}</td>
+                    <td class="col-nombre">${esc(prov.empresa)}</td>
+                    <td>${esc(prov.nombreP || 'N/A')}</td>
+                    <td>${esc(prov.contacto || 'N/A')}</td>
+                    <td>${prov.fecha_E ? formatDate(prov.fecha_E) : 'No definida'}</td>
+                    <td class="col-acciones">
+                        <div class="grupo-botones">
+                            <button class="btn-accion btn-editar" onclick="abrirEditarProveedor(${prov.id_proveedor})"><i class="fas fa-edit"></i></button>
+                            <button class="btn-accion btn-eliminar" onclick="eliminarProveedor(${prov.id_proveedor}, '${esc(prov.empresa)}')"><i class="fas fa-trash"></i></button>
+                        </div>
+                    </td>
+                </tr>`;
+            });
+            tbody.innerHTML = html;
+        }
+
+        function limpiarBusquedaProveedores() {
+            document.getElementById('buscadorProveedores').value = '';
+            location.reload();
+        }
+
+        // ===== BÚSQUEDA DE DOCTORES =====
+        function buscarDoctores() {
+            var termino = document.getElementById('buscadorDoctores').value.trim();
+            if (termino.length < 2) { alert('Ingresa al menos 2 caracteres.'); return; }
+            fetch('?ajax=buscar_doctores&q=' + encodeURIComponent(termino))
+                .then(response => response.json())
+                .then(data => {
+                    if (data.success) actualizarTablaDoctores(data.resultados);
+                    else alert('Error: ' + data.error);
+                })
+                .catch(error => alert('Error de red: ' + error));
+        }
+
+        function actualizarTablaDoctores(doctores) {
+            var tbody = document.querySelector('.tabla-inventario tbody');
+            if (!tbody) return;
+            if (doctores.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="6" style="text-align:center;padding:50px 20px;color:var(--gris-500);">
+                    <div style="font-size:48px;margin-bottom:12px;">🔍</div>
+                    <div style="font-size:18px;font-weight:600;color:var(--gris-700);">No se encontraron doctores</div>
+                </td></tr>`;
+                return;
+            }
+            var html = '';
+            doctores.forEach((doc, index) => {
+                html += `<tr>
+                    <td class="col-id">${index + 1}</td>
+                    <td class="col-nombre">${esc(doc.nombre)}</td>
+                    <td>${esc(doc.apellidoP)}</td>
+                    <td>${esc(doc.apellidoM)}</td>
+                    <td>${doc.fecha ? formatDate(doc.fecha) : 'No definida'}</td>
+                    <td class="col-acciones">
+                        <div class="grupo-botones">
+                            <button class="btn-accion btn-editar" onclick="abrirEditarDoctor(${doc.id_doctor})"><i class="fas fa-edit"></i></button>
+                            <button class="btn-accion btn-eliminar" onclick="eliminarDoctor(${doc.id_doctor}, '${esc(doc.nombre + ' ' + doc.apellidoP)}')"><i class="fas fa-trash"></i></button>
+                        </div>
+                    </td>
+                </tr>`;
+            });
+            tbody.innerHTML = html;
+        }
+
+        function limpiarBusquedaDoctores() {
+            document.getElementById('buscadorDoctores').value = '';
+            location.reload();
+        }
+
+        // ===== BÚSQUEDA DE CATEGORÍAS =====
+        function buscarCategorias() {
+            var termino = document.getElementById('buscadorCategorias').value.trim();
+            if (termino.length < 2) { alert('Ingresa al menos 2 caracteres.'); return; }
+            fetch('?ajax=buscar_categorias&q=' + encodeURIComponent(termino))
+                .then(response => response.json())
+                .then(data => {
+                    if (data.success) actualizarTablaCategorias(data.resultados);
+                    else alert('Error: ' + data.error);
+                })
+                .catch(error => alert('Error de red: ' + error));
+        }
+
+        function actualizarTablaCategorias(categorias) {
+            var tbody = document.querySelector('.tabla-inventario tbody');
+            if (!tbody) return;
+            if (categorias.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="5" style="text-align:center;padding:50px 20px;color:var(--gris-500);">
+                    <div style="font-size:48px;margin-bottom:12px;">🔍</div>
+                    <div style="font-size:18px;font-weight:600;color:var(--gris-700);">No se encontraron categorías</div>
+                </td></tr>`;
+                return;
+            }
+            var html = '';
+            categorias.forEach((cat, index) => {
+                html += `<tr>
+                    <td class="col-id">${index + 1}</td>
+                    <td class="col-nombre">${esc(cat.nombre_categoria)}</td>
+                    <td>${esc(cat.descripcion || '')}</td>
+                    <td>${cat.fecha_alta ? formatDate(cat.fecha_alta) : 'No definida'}</td>
+                    <td class="col-acciones">
+                        <div class="grupo-botones">
+                            <button class="btn-accion btn-editar" onclick="abrirEditarCategoria(${cat.id_categoria})"><i class="fas fa-edit"></i></button>
+                            <button class="btn-accion btn-eliminar" onclick="eliminarCategoria(${cat.id_categoria}, '${esc(cat.nombre_categoria)}')"><i class="fas fa-trash"></i></button>
+                        </div>
+                    </td>
+                </tr>`;
+            });
+            tbody.innerHTML = html;
+        }
+
+        function limpiarBusquedaCategorias() {
+            document.getElementById('buscadorCategorias').value = '';
+            location.reload();
+        }
+
+        // ===== FUNCIONES AUXILIARES =====
+        function esc(text) {
+            if (!text) return '';
+            return String(text).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        }
+
+        function formatDate(dateStr) {
+            if (!dateStr) return '';
+            var d = new Date(dateStr);
+            return ('0' + d.getDate()).slice(-2) + '/' + ('0' + (d.getMonth()+1)).slice(-2) + '/' + d.getFullYear();
+        }
+
+        // ===== BÚSQUEDA EN TIEMPO REAL (opcional) =====
+        document.getElementById('buscadorStock')?.addEventListener('input', function() {
+            clearTimeout(this._timer);
+            this._timer = setTimeout(() => {
+                if (this.value.trim().length >= 2) buscarMedicamentos();
+            }, 500);
+        });
+
+        document.getElementById('buscadorProveedores')?.addEventListener('input', function() {
+            clearTimeout(this._timer);
+            this._timer = setTimeout(() => {
+                if (this.value.trim().length >= 2) buscarProveedores();
+            }, 500);
+        });
+
+        document.getElementById('buscadorDoctores')?.addEventListener('input', function() {
+            clearTimeout(this._timer);
+            this._timer = setTimeout(() => {
+                if (this.value.trim().length >= 2) buscarDoctores();
+            }, 500);
+        });
+
+        document.getElementById('buscadorCategorias')?.addEventListener('input', function() {
+            clearTimeout(this._timer);
+            this._timer = setTimeout(() => {
+                if (this.value.trim().length >= 2) buscarCategorias();
+            }, 500);
+        });
 
         // ===== CERRAR MODALES CON CLICK FUERA Y ESC =====
         document.getElementById('modalFormulario')?.addEventListener('click', function(e) { if (e.target === this) cerrarModalFormulario(); });
